@@ -49,6 +49,10 @@ export function isAudioTranscodeAvailable(): boolean {
   return ffmpegPath !== null;
 }
 
+export function ffmpegBinary(): string | null {
+  return ffmpegPath;
+}
+
 const FFMPEG_ARGS = [
   "-hide_banner",
   "-loglevel", "error",

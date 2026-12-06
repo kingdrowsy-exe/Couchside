@@ -1,12 +1,14 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
+import fs from "node:fs";
 import { Readable, pipeline } from "node:stream";
 import { resolvePlexStreamUrl } from "../clients/plex.js";
 import { invalidateSiloStreamUrl, resolveSiloStreamUrl } from "../clients/silo.js";
 import { resolveEmbyStreamUrl } from "../clients/emby.js";
 import { liveStreamUrl } from "../clients/xtream.js";
-import { audioNeedsTranscode, createTsAudioFilter } from "../tsAudioFilter.js";
-import { isAudioTranscodeAvailable, peekHead, transcodeAudioToAac } from "../audioTranscode.js";
+import { audioNeedsTranscode, channelNeedsLiveSession, createTsAudioFilter } from "../tsAudioFilter.js";
+import { ffmpegBinary, isAudioTranscodeAvailable, peekHead, transcodeAudioToAac } from "../audioTranscode.js";
 import { cachedChunk, dedupeLivePlaylist } from "../liveDedupe.js";
+import { createLiveSessionManager, deliveryFor, type LiveSessionManager } from "../liveSession.js";
 import { hlsSignatureValid, signHlsPath } from "../hlsAuth.js";
 import { UnsafeUrlError, assertSafeOutboundUrl, classifyOutboundError, fetchOutbound } from "../outboundUrl.js";
 
@@ -100,6 +102,170 @@ async function sendTransportStream(raw: Readable, reply: FastifyReply) {
   return reply.send(filter);
 }
 
+async function sendProxiedPlaylist(targetUrl: string, original: string, resolvedUrl: string, reply: FastifyReply) {
+  // Repeated chunks are dropped when the playlist is a plain live one; otherwise (or on any trouble) it is
+  // passed through as before.
+  let prepared: string | null = null;
+  try {
+    // Off unless UMH_DEDUPE=1: on NFL 09 it dropped every other real chunk and made the picture jump.
+    if (process.env.UMH_DEDUPE === "1") {
+      prepared = await dedupeLivePlaylist(targetUrl, original, resolvedUrl, proxiedUrl, fetchChunk);
+    }
+  } catch {
+    prepared = null;
+  }
+  const rewritten = monotonicPlaylist(targetUrl, prepared ?? rewritePlaylist(original, resolvedUrl), original);
+  reply.header("content-type", "application/vnd.apple.mpegurl");
+  reply.header("cache-control", "no-store");
+  return reply.send(rewritten);
+}
+
+const LIVE_DECISION_MS = 10 * 60_000;
+const liveDecisions = new Map<string, { session: boolean; at: number }>();
+let liveSessions: LiveSessionManager | null = null;
+
+function liveSessionManager(): LiveSessionManager | null {
+  const binary = ffmpegBinary();
+  if (!binary) return null;
+  if (!liveSessions) liveSessions = createLiveSessionManager({ binary });
+  return liveSessions;
+}
+
+function rememberedSession(id: string): boolean | null {
+  const hit = liveDecisions.get(id);
+  if (!hit) return null;
+  if (Date.now() - hit.at > LIVE_DECISION_MS) {
+    liveDecisions.delete(id);
+    return null;
+  }
+  return hit.session;
+}
+
+function firstMediaUrl(body: string, base: string): string | null {
+  for (const line of body.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    try {
+      return new URL(trimmed, base).toString();
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+async function readLimited(response: Response, max: number): Promise<Buffer> {
+  if (!response.body) return Buffer.alloc(0);
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    while (total < max) {
+      const next = await reader.read();
+      if (next.done) break;
+      const buf = Buffer.from(next.value);
+      chunks.push(buf);
+      total += buf.length;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  return Buffer.concat(chunks).subarray(0, max);
+}
+
+async function playlistNeedsSession(body: string, resolved: string, signal?: AbortSignal): Promise<boolean> {
+  let mediaBody = body;
+  let mediaBase = resolved;
+  const first = firstMediaUrl(body, resolved);
+  if (!first) return false;
+  if (/\.m3u8(\?|$)/i.test(first)) {
+    const nested = await fetchOutbound(first, { signal });
+    if (!nested.response.ok) return false;
+    mediaBody = await nested.response.text();
+    mediaBase = nested.url;
+  }
+  const segment = firstMediaUrl(mediaBody, mediaBase);
+  if (!segment || /\.m3u8(\?|$)/i.test(segment)) return false;
+  const fetched = await fetchOutbound(segment, { signal, headers: { Range: `bytes=0-${PEEK_BYTES - 1}` } });
+  if (!fetched.response.ok && fetched.response.status !== 206) return false;
+  const head = await readLimited(fetched.response, PEEK_BYTES);
+  return channelNeedsLiveSession(head);
+}
+
+function holdSession(reply: FastifyReply, manager: LiveSessionManager, id: string): (() => void) | null {
+  if (!manager.acquire(id)) return null;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    manager.release(id);
+  };
+  reply.raw.once("close", release);
+  return release;
+}
+
+async function sendSessionPlaylist(reply: FastifyReply, manager: LiveSessionManager, id: string) {
+  if (!holdSession(reply, manager, id)) return reply.code(404).send({ error: "stream ended" });
+  const body = await manager.playlist(id);
+  if (!body) return reply.code(502).send({ error: "transcode playlist was not ready" });
+  reply.header("content-type", "application/vnd.apple.mpegurl");
+  reply.header("cache-control", "no-store");
+  return reply.send(body);
+}
+
+async function serveLive(id: string, reply: FastifyReply, range: string | undefined, signal: AbortSignal) {
+  const manager = liveSessionManager();
+  const url = liveStreamUrl(Number(id));
+  if (manager?.has(id)) return sendSessionPlaylist(reply, manager, id);
+
+  const remembered = rememberedSession(id);
+  if (!manager || remembered === false) return proxyHlsResource(url, reply, range, signal);
+
+  if (remembered === true) {
+    try {
+      await manager.ensure(id, url);
+      if (signal.aborted) return;
+      return sendSessionPlaylist(reply, manager, id);
+    } catch (err) {
+      if (classifyOutboundError(err, signal) !== "other") throw err;
+      liveDecisions.set(id, { session: false, at: Date.now() });
+      return proxyHlsResource(url, reply, range, signal);
+    }
+  }
+
+  const fetched = await fetchOutbound(url, { signal });
+  if (!fetched.response.ok) {
+    await fetched.response.body?.cancel().catch(() => {});
+    return reply.code(502).send({ error: "Failed to reach stream" });
+  }
+  const contentType = fetched.response.headers.get("content-type") ?? "";
+  if (!isPlaylist(contentType, url)) {
+    await fetched.response.body?.cancel().catch(() => {});
+    return proxyHlsResource(url, reply, range, signal);
+  }
+  const original = await fetched.response.text();
+  let needsSession = false;
+  try {
+    needsSession = await playlistNeedsSession(original, fetched.url, signal);
+  } catch (err) {
+    if (classifyOutboundError(err, signal) !== "other") throw err;
+    needsSession = false;
+  }
+  const mode = deliveryFor(needsSession, true);
+  liveDecisions.set(id, { session: mode === "session", at: Date.now() });
+  if (mode === "session") {
+    try {
+      await manager.ensure(id, url);
+      if (signal.aborted) return;
+      return sendSessionPlaylist(reply, manager, id);
+    } catch (err) {
+      if (classifyOutboundError(err, signal) !== "other") throw err;
+      liveDecisions.set(id, { session: false, at: Date.now() });
+    }
+  }
+  return sendProxiedPlaylist(url, original, fetched.url, reply);
+}
+
 function abortWhenClientLeaves(reply: FastifyReply): AbortController {
   const controller = new AbortController();
   reply.raw.on("close", () => controller.abort());
@@ -136,21 +302,7 @@ async function proxyHlsResource(targetUrl: string, reply: FastifyReply, range?: 
     // segment paths in the playlist must resolve against the post-redirect URL,
     // not the original targetUrl - the origin domain often doesn't serve segments at all.
     const original = await upstream.text();
-    // Repeated chunks are dropped when the playlist is a plain live one; otherwise (or on any trouble) it is
-    // passed through as before.
-    let prepared: string | null = null;
-    try {
-      // Off unless UMH_DEDUPE=1: on NFL 09 it dropped every other real chunk and made the picture jump.
-      if (process.env.UMH_DEDUPE === "1") {
-        prepared = await dedupeLivePlaylist(targetUrl, original, upstream.url, proxiedUrl, fetchChunk);
-      }
-    } catch {
-      prepared = null;
-    }
-    const rewritten = monotonicPlaylist(targetUrl, prepared ?? rewritePlaylist(original, fetched.url), original);
-    reply.header("content-type", "application/vnd.apple.mpegurl");
-    reply.header("cache-control", "no-store");
-    return reply.send(rewritten);
+    return sendProxiedPlaylist(targetUrl, original, fetched.url, reply);
   }
 
   reply.header("content-type", contentType || "video/mp2t");
@@ -173,6 +325,21 @@ async function proxyHlsResource(targetUrl: string, reply: FastifyReply, range?: 
 }
 
 export async function streamRoutes(app: FastifyInstance) {
+  app.get("/api/stream/live/:id/media/:file", async (request, reply) => {
+    const { id, file } = request.params as { id: string; file: string };
+    const manager = liveSessionManager();
+    const release = manager && holdSession(reply, manager, id);
+    if (!manager || !release) return reply.code(404).send({ error: "stream ended" });
+    const full = manager.segmentPath(id, file);
+    if (!full || !fs.existsSync(full)) {
+      release();
+      return reply.code(404).send({ error: "segment not ready" });
+    }
+    reply.header("content-type", "video/mp2t");
+    reply.header("cache-control", "no-store");
+    return reply.send(fs.createReadStream(full));
+  });
+
   app.get("/api/hls", async (request, reply) => {
     const { u, sig } = request.query as { u?: string; sig?: string };
     if (!u || !hlsSignatureValid(u, sig)) return reply.code(403).send({ error: "forbidden" });
@@ -244,9 +411,11 @@ export async function streamRoutes(app: FastifyInstance) {
     if (source === "live") {
       // See the comment on proxyHlsResource: live TV is HLS, played via hls.js, which
       // fetches every segment itself - so it's proxied rather than redirected.
+      // HEVC, and audio the browser cannot play, are the exception: one ffmpeg session
+      // rewrites that channel to H.264/AAC and this route serves its playlist.
       const controller = abortWhenClientLeaves(reply);
       try {
-        return await proxyHlsResource(liveStreamUrl(Number(id)), reply, request.headers.range as string | undefined, controller.signal);
+        return await serveLive(id, reply, request.headers.range as string | undefined, controller.signal);
       } catch (err) {
         return settleOutbound(err, controller.signal, reply);
       }

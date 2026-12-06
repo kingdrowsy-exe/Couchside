@@ -123,21 +123,36 @@ function isUnplayableAudio(e: EsEntry): boolean {
 // True when the start of a segment shows audio the browser can't decode and no AAC track to
 // fall back to - i.e. dropping tracks (createTsAudioFilter) would leave the channel silent,
 // so the audio has to be transcoded instead.
-export function audioNeedsTranscode(head: Buffer): boolean {
-  if (head.length < PACKET_SIZE || head[0] !== SYNC_BYTE) return false;
+const STREAM_HEVC = 0x24;
+
+function programEntries(head: Buffer): EsEntry[] | null {
+  if (head.length < PACKET_SIZE || head[0] !== SYNC_BYTE) return null;
   let pmtPid: number | null = null;
   for (let i = 0; i + PACKET_SIZE <= head.length; i += PACKET_SIZE) {
     const packet = head.subarray(i, i + PACKET_SIZE);
-    if (packet[0] !== SYNC_BYTE) return false;
+    if (packet[0] !== SYNC_BYTE) return null;
     const pid = packetPid(packet);
     if (pid === 0) pmtPid = findPmtPid(packet) ?? pmtPid;
     else if (pid === pmtPid) {
       const pmt = readPmt(packet);
-      if (!pmt) continue;
-      return pmt.entries.some(isUnplayableAudio) && !pmt.entries.some(isAac);
+      if (pmt) return pmt.entries;
     }
   }
-  return false;
+  return null;
+}
+
+export function audioNeedsTranscode(head: Buffer): boolean {
+  const entries = programEntries(head);
+  if (!entries) return false;
+  return entries.some(isUnplayableAudio) && !entries.some(isAac);
+}
+
+/** HEVC in the PMT, or audio the browser cannot decode and cannot fall back from. */
+export function channelNeedsLiveSession(head: Buffer): boolean {
+  const entries = programEntries(head);
+  if (!entries) return false;
+  if (entries.some((entry) => entry.streamType === STREAM_HEVC)) return true;
+  return entries.some(isUnplayableAudio) && !entries.some(isAac);
 }
 
 // Returns a rewritten single-packet PMT and the PIDs it dropped, or null to leave the
