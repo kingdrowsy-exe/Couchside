@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2
+
+- Live TV stays a few seconds behind the edge and retries a stall instead of giving up after one error.
+- A provider that stops sending, or a segment transcode that hangs, is cut off so the next request can run.
+- HEVC channels, and channels whose only audio is AC-3 or E-AC-3, are re-encoded by one ffmpeg session. H.264 with AAC still plays through the segment proxy.
+
 ## 1.0.1
 
 - The installed app serves the window again. 1.0.0's release build packaged the server and left out the web bundle, so the window showed Fastify's "Route GET:/ not found". The release workflow builds the UI before packaging and fails if `web/dist/index.html` is not in the package. A missing bundle is logged, and the window shows that message.
