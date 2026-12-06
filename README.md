@@ -6,7 +6,7 @@ Couchside is an all-in-one media player for Plex, Silo, MediaHub/Emby, and Xtrea
 
 ## Install
 
-Download [Couchside-Setup-1.0.0.exe](https://github.com/kingdrowsy-exe/Couchside/releases/download/v1.0.0/Couchside-Setup-1.0.0.exe) from [Releases](https://github.com/kingdrowsy-exe/Couchside/releases). The installer is unsigned, so Windows SmartScreen may say it is unrecognized.
+Download [`Couchside-Setup-<version>.exe`](https://github.com/kingdrowsy-exe/Couchside/releases/latest). The installer is unsigned, so Windows SmartScreen may say it is unrecognized.
 
 ## Features
 
