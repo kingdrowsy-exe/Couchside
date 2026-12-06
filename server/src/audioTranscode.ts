@@ -12,6 +12,24 @@ import { createLimiter } from "./concurrencyLimiter.js";
 const MAX_CONCURRENT_TRANSCODES = 2;
 const limiter = createLimiter(MAX_CONCURRENT_TRANSCODES);
 
+/** A segment that stops producing output is killed so the next one can take the slot. */
+export const SEGMENT_TRANSCODE_TIMEOUT_MS = 30_000;
+
+export function armProcessKill(
+  child: { kill(signal?: NodeJS.Signals): boolean },
+  ms = SEGMENT_TRANSCODE_TIMEOUT_MS,
+): () => void {
+  const timer = setTimeout(() => {
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      // The process has already exited.
+    }
+  }, ms);
+  timer.unref?.();
+  return () => clearTimeout(timer);
+}
+
 function resolveFfmpegPath(): string | null {
   try {
     const require = createRequire(import.meta.url);
@@ -104,6 +122,7 @@ export function transcodeAudioToAac(source: Readable): Readable {
           return;
         }
         const child = spawn(binary, FFMPEG_ARGS, { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+        const disarm = armProcessKill(child);
 
         // The client going away (seek, channel change, close) must stop the conversion and
         // release the upstream connection, not leave a process grinding through the segment.
@@ -113,6 +132,7 @@ export function transcodeAudioToAac(source: Readable): Readable {
         };
         out.once("close", abort);
         child.once("close", () => {
+          disarm();
           out.off("close", abort);
           resolve();
         });

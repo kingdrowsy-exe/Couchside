@@ -8,7 +8,7 @@ import { audioNeedsTranscode, createTsAudioFilter } from "../tsAudioFilter.js";
 import { isAudioTranscodeAvailable, peekHead, transcodeAudioToAac } from "../audioTranscode.js";
 import { cachedChunk, dedupeLivePlaylist } from "../liveDedupe.js";
 import { hlsSignatureValid, signHlsPath } from "../hlsAuth.js";
-import { UnsafeUrlError, assertSafeOutboundUrl, fetchOutbound } from "../outboundUrl.js";
+import { UnsafeUrlError, assertSafeOutboundUrl, classifyOutboundError, fetchOutbound } from "../outboundUrl.js";
 
 // Enough of a segment's start to be sure of catching its PAT/PMT (they lead each segment).
 const PEEK_BYTES = 188 * 64;
@@ -100,7 +100,20 @@ async function sendTransportStream(raw: Readable, reply: FastifyReply) {
   return reply.send(filter);
 }
 
-async function proxyHlsResource(targetUrl: string, reply: FastifyReply, range?: string) {
+function abortWhenClientLeaves(reply: FastifyReply): AbortController {
+  const controller = new AbortController();
+  reply.raw.on("close", () => controller.abort());
+  return controller;
+}
+
+function settleOutbound(err: unknown, signal: AbortSignal, reply: FastifyReply) {
+  const kind = classifyOutboundError(err, signal);
+  if (kind === "abort" || reply.sent) return;
+  if (kind === "timeout") return reply.code(504).send({ error: "upstream timed out" });
+  throw err;
+}
+
+async function proxyHlsResource(targetUrl: string, reply: FastifyReply, range?: string, signal?: AbortSignal) {
   // A chunk the playlist step already downloaded (to fingerprint it) is served from memory.
   if (!range) {
     const cached = cachedChunk(targetUrl);
@@ -110,7 +123,7 @@ async function proxyHlsResource(targetUrl: string, reply: FastifyReply, range?: 
     }
   }
 
-  const fetched = await fetchOutbound(targetUrl, range ? { headers: { range } } : {});
+  const fetched = await fetchOutbound(targetUrl, range ? { headers: { range }, signal } : { signal });
   const upstream = fetched.response;
   if (!upstream.ok && upstream.status !== 206) {
     return reply.code(502).send({ error: "Failed to reach stream" });
@@ -169,7 +182,12 @@ export async function streamRoutes(app: FastifyInstance) {
       if (err instanceof UnsafeUrlError) return reply.code(400).send({ error: "That URL is not allowed" });
       throw err;
     }
-    return proxyHlsResource(u, reply, request.headers.range as string | undefined);
+    const controller = abortWhenClientLeaves(reply);
+    try {
+      return await proxyHlsResource(u, reply, request.headers.range as string | undefined, controller.signal);
+    } catch (err) {
+      return settleOutbound(err, controller.signal, reply);
+    }
   });
 
   app.get("/api/stream/:source/:id", async (request, reply) => {
@@ -185,46 +203,53 @@ export async function streamRoutes(app: FastifyInstance) {
       // upstream playback session instead of opening a new one. That's what makes it safe
       // to forward Range/206 here and let the browser seek normally.
       const range = request.headers.range as string | undefined;
-      const controller = new AbortController();
-      reply.raw.on("close", () => controller.abort());
+      const controller = abortWhenClientLeaves(reply);
+      try {
+        let { url, accessToken } = await resolveSiloStreamUrl(id);
+        const siloHeaders = (token: string): Record<string, string> => {
+          const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+          if (range) headers.Range = range;
+          return headers;
+        };
+        let upstream = (await fetchOutbound(url, { headers: siloHeaders(accessToken), signal: controller.signal })).response;
 
-      let { url, accessToken } = await resolveSiloStreamUrl(id);
-      const siloHeaders = (token: string): Record<string, string> => {
-        const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
-        if (range) headers.Range = range;
-        return headers;
-      };
-      let upstream = (await fetchOutbound(url, { headers: siloHeaders(accessToken), signal: controller.signal })).response;
+        // The cached URL/session can go stale server-side before our own TTL does - if Silo
+        // rejects it, drop the cache entry and resolve (and retry) exactly once more.
+        if (upstream.status === 401 || upstream.status === 403) {
+          invalidateSiloStreamUrl(id);
+          ({ url, accessToken } = await resolveSiloStreamUrl(id));
+          upstream = (await fetchOutbound(url, { headers: siloHeaders(accessToken), signal: controller.signal })).response;
+        }
 
-      // The cached URL/session can go stale server-side before our own TTL does - if Silo
-      // rejects it, drop the cache entry and resolve (and retry) exactly once more.
-      if (upstream.status === 401 || upstream.status === 403) {
-        invalidateSiloStreamUrl(id);
-        ({ url, accessToken } = await resolveSiloStreamUrl(id));
-        upstream = (await fetchOutbound(url, { headers: siloHeaders(accessToken), signal: controller.signal })).response;
+        if ((!upstream.ok && upstream.status !== 206) || !upstream.body) {
+          return reply.code(502).send({ error: "Failed to reach Silo stream" });
+        }
+        reply.header("content-type", upstream.headers.get("content-type") ?? "video/mp4");
+        const length = upstream.headers.get("content-length");
+        if (length) reply.header("content-length", length);
+        if (upstream.status === 206) {
+          reply.code(206);
+          reply.header("accept-ranges", "bytes");
+          const contentRange = upstream.headers.get("content-range");
+          if (contentRange) reply.header("content-range", contentRange);
+        } else {
+          reply.header("accept-ranges", "bytes");
+        }
+        return reply.send(Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]));
+      } catch (err) {
+        return settleOutbound(err, controller.signal, reply);
       }
-
-      if ((!upstream.ok && upstream.status !== 206) || !upstream.body) {
-        return reply.code(502).send({ error: "Failed to reach Silo stream" });
-      }
-      reply.header("content-type", upstream.headers.get("content-type") ?? "video/mp4");
-      const length = upstream.headers.get("content-length");
-      if (length) reply.header("content-length", length);
-      if (upstream.status === 206) {
-        reply.code(206);
-        reply.header("accept-ranges", "bytes");
-        const contentRange = upstream.headers.get("content-range");
-        if (contentRange) reply.header("content-range", contentRange);
-      } else {
-        reply.header("accept-ranges", "bytes");
-      }
-      return reply.send(Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]));
     }
 
     if (source === "live") {
       // See the comment on proxyHlsResource: live TV is HLS, played via hls.js, which
       // fetches every segment itself - so it's proxied rather than redirected.
-      return proxyHlsResource(liveStreamUrl(Number(id)), reply, request.headers.range as string | undefined);
+      const controller = abortWhenClientLeaves(reply);
+      try {
+        return await proxyHlsResource(liveStreamUrl(Number(id)), reply, request.headers.range as string | undefined, controller.signal);
+      } catch (err) {
+        return settleOutbound(err, controller.signal, reply);
+      }
     }
 
     if (source === "plex") {

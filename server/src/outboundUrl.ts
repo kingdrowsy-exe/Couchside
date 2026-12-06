@@ -85,16 +85,124 @@ export function resolveRedirect(current: string, location: string): string {
 
 const REDIRECT = new Set([301, 302, 303, 307, 308]);
 
+/** Connect and idle limit for a provider socket. A download that keeps sending data is not cut off. */
+export const OUTBOUND_IDLE_MS = 15_000;
+
+export interface IdleWatch {
+  signal: AbortSignal;
+  activity(): void;
+  stop(): void;
+}
+
+/** Aborts if nothing happens for `ms`, or immediately when `parent` aborts. `activity` restarts the idle clock. */
+export function createIdleWatch(ms: number, parent?: AbortSignal | null): IdleWatch {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+
+  const timeout = () => {
+    const err = new Error("upstream timed out");
+    err.name = "TimeoutError";
+    controller.abort(err);
+  };
+  const arm = () => {
+    if (stopped || controller.signal.aborted) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(timeout, ms);
+    timer.unref?.();
+  };
+  const stop = () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    timer = undefined;
+  };
+
+  if (parent) {
+    if (parent.aborted) controller.abort(parent.reason);
+    else {
+      parent.addEventListener(
+        "abort",
+        () => {
+          stop();
+          controller.abort(parent.reason);
+        },
+        { once: true },
+      );
+    }
+  }
+  if (!controller.signal.aborted) arm();
+  return { signal: controller.signal, activity: arm, stop };
+}
+
+function errorName(value: unknown): string {
+  if (!value || typeof value !== "object" || !("name" in value)) return "";
+  const name = String(value.name);
+  const cause = "cause" in value ? errorName(value.cause) : "";
+  return cause ? `${name} ${cause}` : name;
+}
+
+/** Distinguishes a viewer leaving from a provider that stopped sending. */
+export function classifyOutboundError(err: unknown, signal?: AbortSignal): "timeout" | "abort" | "other" {
+  const names = `${errorName(err)} ${errorName(signal?.aborted ? signal.reason : undefined)}`;
+  if (names.includes("TimeoutError")) return "timeout";
+  if (signal?.aborted || names.includes("AbortError")) return "abort";
+  return "other";
+}
+
+function observeIdle(response: Response, watch: IdleWatch): Response {
+  if (!response.body) {
+    watch.stop();
+    return response;
+  }
+  const reader = response.body.getReader();
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const next = await reader.read();
+        if (next.done) {
+          watch.stop();
+          controller.close();
+          return;
+        }
+        watch.activity();
+        controller.enqueue(next.value);
+      } catch (err) {
+        watch.stop();
+        controller.error(err);
+      }
+    },
+    cancel(reason) {
+      watch.stop();
+      return reader.cancel(reason);
+    },
+  });
+  const headers = new Headers(response.headers);
+  for (const name of ["connection", "keep-alive", "transfer-encoding", "content-encoding"]) headers.delete(name);
+  return new Response(stream, { status: response.status, statusText: response.statusText, headers });
+}
+
 /** Follow redirects only while each hop stays on an allowed URL. */
-export async function fetchOutbound(raw: string, init: RequestInit = {}): Promise<{ response: Response; url: string }> {
+export async function fetchOutbound(
+  raw: string,
+  init: RequestInit = {},
+  idleMs = OUTBOUND_IDLE_MS,
+): Promise<{ response: Response; url: string }> {
   let current = assertSafeOutboundUrl(raw).toString();
   for (let hop = 0; hop < 5; hop++) {
-    const response = await fetch(current, { ...init, redirect: "manual" });
-    if (!REDIRECT.has(response.status)) return { response, url: current };
-    const location = response.headers.get("location");
-    await response.body?.cancel().catch(() => {});
-    if (!location) throw new UnsafeUrlError("That URL is not allowed");
-    current = resolveRedirect(current, location);
+    const watch = createIdleWatch(idleMs, init.signal);
+    try {
+      const response = await fetch(current, { ...init, redirect: "manual", signal: watch.signal });
+      watch.activity();
+      if (!REDIRECT.has(response.status)) return { response: observeIdle(response, watch), url: current };
+      const location = response.headers.get("location");
+      await response.body?.cancel().catch(() => {});
+      watch.stop();
+      if (!location) throw new UnsafeUrlError("That URL is not allowed");
+      current = resolveRedirect(current, location);
+    } catch (err) {
+      watch.stop();
+      throw err;
+    }
   }
   throw new UnsafeUrlError("That URL is not allowed");
 }
