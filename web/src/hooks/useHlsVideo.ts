@@ -1,6 +1,22 @@
 import { RefObject, useEffect, useState } from "react";
 import Hls from "hls.js";
-import { LIVE_HLS_CONFIG, stallResumePosition } from "../player/liveHls.js";
+import {
+  LIVE_HLS_CONFIG,
+  WAITING_RECOVER_MS,
+  applyLiveAction,
+  initialLiveRecovery,
+  onLiveFatal,
+  onLivePlaying,
+  onWaitingElapsed,
+  stallResumePosition,
+  type LiveErrorKind,
+} from "../player/liveHls.js";
+
+function liveErrorKind(type: string): LiveErrorKind {
+  if (type === Hls.ErrorTypes.MEDIA_ERROR) return "media";
+  if (type === Hls.ErrorTypes.NETWORK_ERROR) return "network";
+  return "other";
+}
 
 export function useHlsVideo(
   videoRef: RefObject<HTMLVideoElement | null>,
@@ -19,33 +35,71 @@ export function useHlsVideo(
     setPlaying(false);
 
     let hls: Hls | null = null;
+    let recovery = initialLiveRecovery();
     let recoveryAttempted = false;
+    let networkTimer: number | undefined;
+    let waitingTimer: number | undefined;
 
-    const onPlaying = () => setPlaying(true);
+    const clearNetworkTimer = () => {
+      if (networkTimer !== undefined) window.clearTimeout(networkTimer);
+      networkTimer = undefined;
+    };
+    const clearWaiting = () => {
+      if (waitingTimer !== undefined) window.clearTimeout(waitingTimer);
+      waitingTimer = undefined;
+    };
+    const armWaiting = () => {
+      clearWaiting();
+      if (!live || !hls) return;
+      waitingTimer = window.setTimeout(() => {
+        waitingTimer = undefined;
+        if (!hls) return;
+        const action = onWaitingElapsed(stallResumePosition(video.currentTime));
+        applyLiveAction(action, hls, () => {});
+        armWaiting();
+      }, WAITING_RECOVER_MS);
+    };
+
+    const fail = (detail: string) => {
+      setError(
+        `Stream failed to load (${detail}). The provider may be unreachable or blocking this connection.`,
+      );
+    };
+
+    const onPlaying = () => {
+      setPlaying(true);
+      clearWaiting();
+      recovery = onLivePlaying(recovery);
+    };
     const onVideoError = () => {
       const mediaError = video.error;
       setError(mediaError ? `Playback error (code ${mediaError.code})` : "Playback error");
     };
+    const onWaiting = () => armWaiting();
+    const onCanPlay = () => clearWaiting();
 
     video.addEventListener("playing", onPlaying);
     video.addEventListener("error", onVideoError);
+    video.addEventListener("waiting", onWaiting);
+    video.addEventListener("canplay", onCanPlay);
 
     if (isHls && Hls.isSupported()) {
       if (live) video.playbackRate = 1;
       hls = new Hls(live ? LIVE_HLS_CONFIG : undefined);
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (!data.fatal) return;
-        // Live stalls resume at the current playhead. startLoad() with no
-        // position, and recoverMediaError(), both seek and make the picture jump.
-        if (live) {
-          if (!recoveryAttempted) {
-            recoveryAttempted = true;
-            hls?.startLoad(stallResumePosition(video.currentTime));
+        if (live && hls) {
+          const position = stallResumePosition(video.currentTime);
+          const step = onLiveFatal(recovery, liveErrorKind(data.type), data.details, position, Date.now());
+          recovery = step.state;
+          if (step.action.kind === "fail") {
+            fail(step.action.detail);
             return;
           }
-          setError(
-            `Stream failed to load (${data.details}). The provider may be unreachable or blocking this connection.`,
-          );
+          applyLiveAction(step.action, hls, (delayMs, run) => {
+            clearNetworkTimer();
+            networkTimer = window.setTimeout(run, delayMs);
+          });
           return;
         }
         switch (data.type) {
@@ -54,9 +108,7 @@ export function useHlsVideo(
               recoveryAttempted = true;
               hls?.startLoad();
             } else {
-              setError(
-                `Stream failed to load (${data.details}). The provider may be unreachable or blocking this connection.`,
-              );
+              fail(data.details);
             }
             break;
           case Hls.ErrorTypes.MEDIA_ERROR:
@@ -68,7 +120,7 @@ export function useHlsVideo(
             }
             break;
           default:
-            setError(`Stream failed to load (${data.details})`);
+            fail(data.details);
         }
       });
       hls.loadSource(src);
@@ -82,8 +134,12 @@ export function useHlsVideo(
     });
 
     return () => {
+      clearNetworkTimer();
+      clearWaiting();
       video.removeEventListener("playing", onPlaying);
       video.removeEventListener("error", onVideoError);
+      video.removeEventListener("waiting", onWaiting);
+      video.removeEventListener("canplay", onCanPlay);
       hls?.destroy();
     };
   }, [videoRef, src, isHls, live]);

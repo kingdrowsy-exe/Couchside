@@ -1,5 +1,6 @@
 import { readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { displayVersion } from "./app-version.mjs";
 
 const tag = process.env.RELEASE_TAG ?? "";
 if (!/^v\d/.test(tag)) {
@@ -16,7 +17,7 @@ const file = `release/${files[0]}`;
 
 const view = spawnSync("gh", ["release", "view", tag], { stdio: "inherit" });
 if (view.status !== 0) {
-  const created = spawnSync("gh", ["release", "create", tag, file, "--title", tag, "--generate-notes"], {
+  const created = spawnSync("gh", ["release", "create", tag, file, "--title", displayVersion(tag.slice(1)), "--generate-notes"], {
     stdio: "inherit",
   });
   process.exit(created.status ?? 1);

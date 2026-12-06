@@ -2,9 +2,9 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { findAppRoot, readAppVersion } from "../scripts/app-version.mjs";
+import { displayVersion, findAppRoot, readAppVersion } from "../scripts/app-version.mjs";
 
-const appVersion = readAppVersion(findAppRoot(dirname(fileURLToPath(import.meta.url))));
+const appVersion = displayVersion(readAppVersion(findAppRoot(dirname(fileURLToPath(import.meta.url)))));
 
 export default defineConfig({
   define: {
