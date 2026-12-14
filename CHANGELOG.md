@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 2.0.2
+
+- Live TV plays near the edge instead of holding a long buffer, and HEVC is no longer re-encoded, which was what made the picture buffer when other players did not.
+- The guide is a timeline. A past program plays from catch-up when the provider keeps it. Right-click a listing to remind yourself or record it, including the rest of a series.
+- The program on now and the one after it sit on the player. A live game matched to the channel shows the score, and a card when that score changes.
+
 ## 2.0.1
 
 - The live player sits under the top bar, so the picture is no longer cropped.

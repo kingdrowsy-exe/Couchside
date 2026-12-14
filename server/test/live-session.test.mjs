@@ -74,14 +74,16 @@ describe("live transcode sessions", { concurrency: 1 }, () => {
     const eac3 = 0x87;
     assert.equal(channelNeedsLiveSession(program([h264, aac])), false);
     assert.equal(channelNeedsLiveSession(program([h264, eac3, aac])), false);
-    assert.equal(channelNeedsLiveSession(program([hevc, aac])), true);
+    assert.equal(channelNeedsLiveSession(program([hevc, aac])), false);
+    assert.equal(channelNeedsLiveSession(program([hevc, eac3, aac])), false);
     assert.equal(channelNeedsLiveSession(program([h264, eac3])), true);
+    assert.equal(channelNeedsLiveSession(program([hevc, eac3])), true);
     assert.equal(deliveryFor(false, true), "proxy");
     assert.equal(deliveryFor(true, false), "proxy");
     assert.equal(deliveryFor(true, true), "session");
   });
 
-  test("the session ffmpeg reconnects and emits a short H.264 HLS window", () => {
+  test("the session ffmpeg reconnects, copies the video, and only converts the audio", () => {
     const args = liveFfmpegArgs("http://cdn.example/live/1.m3u8", "/tmp/sess");
     assert.equal(args.filter((arg) => arg === "-i").length, 1);
     const input = args.indexOf("-i");
@@ -89,8 +91,8 @@ describe("live transcode sessions", { concurrency: 1 }, () => {
     assert.ok(args.indexOf("-reconnect") < input);
     assert.ok(args.indexOf("-reconnect_streamed") < input);
     assert.ok(args.includes("4xx,5xx"));
-    assert.equal(args[args.indexOf("-c:v") + 1], "libx264");
-    assert.equal(args[args.indexOf("-preset") + 1], "veryfast");
+    assert.equal(args[args.indexOf("-c:v") + 1], "copy");
+    assert.equal(args.includes("-preset"), false);
     assert.equal(args[args.indexOf("-c:a") + 1], "aac");
     assert.equal(args[args.indexOf("-hls_time") + 1], "4");
     assert.equal(args[args.indexOf("-hls_list_size") + 1], "6");

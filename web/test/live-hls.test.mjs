@@ -13,24 +13,24 @@ import {
   stallResumePosition,
 } from "../src/player/liveHls.ts";
 
-test("live playback stays a few seconds behind the edge and does not catch up by speeding up", () => {
+test("live playback stays just behind the edge and catches a late segment without a seek", () => {
   assert.equal(LIVE_HLS_CONFIG.lowLatencyMode, false);
-  assert.ok(LIVE_HLS_CONFIG.liveSyncDuration >= 5 && LIVE_HLS_CONFIG.liveSyncDuration <= 10);
-  assert.ok(LIVE_HLS_CONFIG.liveMaxLatencyDuration >= 30);
-  assert.equal(LIVE_HLS_CONFIG.maxLiveSyncPlaybackRate, 1);
+  assert.ok(LIVE_HLS_CONFIG.liveSyncDuration >= 2 && LIVE_HLS_CONFIG.liveSyncDuration <= 4);
+  assert.ok(LIVE_HLS_CONFIG.liveMaxLatencyDuration <= 20);
+  assert.ok(LIVE_HLS_CONFIG.maxLiveSyncPlaybackRate > 1 && LIVE_HLS_CONFIG.maxLiveSyncPlaybackRate <= 1.1);
   assert.equal(LIVE_HLS_CONFIG.liveDurationInfinity, true);
   assert.equal(LIVE_HLS_CONFIG.liveSyncMode, "buffered");
 });
 
-test("live buffer settings favor a stable picture over an infinite back buffer", () => {
-  assert.equal(LIVE_HLS_CONFIG.backBufferLength, 30);
-  assert.equal(LIVE_HLS_CONFIG.liveBackBufferLength, 30);
-  assert.equal(LIVE_HLS_CONFIG.maxBufferLength, 30);
-  assert.equal(LIVE_HLS_CONFIG.maxMaxBufferLength, 60);
+test("live buffer settings stay inside a short IPTV playlist", () => {
+  assert.equal(LIVE_HLS_CONFIG.backBufferLength, 15);
+  assert.equal(LIVE_HLS_CONFIG.liveBackBufferLength, 15);
+  assert.equal(LIVE_HLS_CONFIG.maxBufferLength, 8);
+  assert.equal(LIVE_HLS_CONFIG.maxMaxBufferLength, 16);
   assert.equal(LIVE_HLS_CONFIG.maxBufferHole, 1);
   assert.equal(LIVE_HLS_CONFIG.nudgeOffset, 0.2);
   assert.equal(LIVE_HLS_CONFIG.nudgeMaxRetry, 6);
-  assert.equal(LIVE_HLS_CONFIG.fragLoadingMaxRetry, 6);
+  assert.equal(LIVE_HLS_CONFIG.fragLoadingMaxRetry, 4);
 });
 
 test("stall recovery never asks hls.js to jump to the live edge", () => {
@@ -77,8 +77,8 @@ test("a live network error reloads with backoff instead of stopping after one fa
   assert.equal(again.action.delayMs, 500);
 });
 
-test("waiting longer than eight seconds reloads the current playhead", () => {
-  assert.equal(WAITING_RECOVER_MS, 8_000);
+test("waiting longer than twelve seconds, after the picture has started, reloads the playhead", () => {
+  assert.equal(WAITING_RECOVER_MS, 12_000);
   const action = onWaitingElapsed(stallResumePosition(11));
   assert.deepEqual(action, { kind: "reload", position: 11 });
 

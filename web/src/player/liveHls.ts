@@ -1,32 +1,32 @@
 /**
- * Live TV prefers a steady picture over sitting on the live edge.
- * hls.js otherwise starts in low-latency mode and a stall calls startLoad()
- * with no position, which seeks back to the edge and makes the picture jump.
+ * Match a normal IPTV player: start near the live edge and keep a short cushion.
+ * A 30s target on a playlist that only publishes a few segments never fills, so
+ * the picture sits on the spinner. A stall still resumes at the current playhead
+ * instead of seeking to hls.js's live-edge value of -1.
  */
 export const LIVE_HLS_CONFIG = {
   lowLatencyMode: false,
-  /** Seconds behind the live edge. Inside the 5–10s range that keeps sports watchable. */
-  liveSyncDuration: 8,
-  /** How far behind the edge the playhead may sit before one resync. Large on purpose. */
-  liveMaxLatencyDuration: 45,
-  maxLiveSyncPlaybackRate: 1,
+  /** Seconds behind the live edge. Enough for one late segment, not a long hold. */
+  liveSyncDuration: 3,
+  /** Catch a slow segment by a slight speed-up before the buffer runs out. */
+  liveMaxLatencyDuration: 12,
+  maxLiveSyncPlaybackRate: 1.05,
   liveDurationInfinity: true,
   liveSyncMode: "buffered" as const,
-  /** Keep a bounded back buffer so a long game cannot grow the renderer without limit. */
-  backBufferLength: 30,
+  backBufferLength: 15,
   /** Honored by hls.js 1.5–1.7 for live even though the name is deprecated. */
-  liveBackBufferLength: 30,
-  maxBufferLength: 30,
-  maxMaxBufferLength: 60,
+  liveBackBufferLength: 15,
+  maxBufferLength: 8,
+  maxMaxBufferLength: 16,
   /** IPTV discontinuities are often wider than the 0.1s default hole. */
   maxBufferHole: 1,
   nudgeOffset: 0.2,
   nudgeMaxRetry: 6,
-  fragLoadingMaxRetry: 6,
+  fragLoadingMaxRetry: 4,
 };
 
-/** A stuck `waiting` event reloads the current playhead after this long. */
-export const WAITING_RECOVER_MS = 8_000;
+/** A stuck `waiting` event, after playback has already started, reloads the playhead. */
+export const WAITING_RECOVER_MS = 12_000;
 
 export const MEDIA_RECOVERY_LIMIT = 3;
 export const MEDIA_RECOVERY_WINDOW_MS = 30_000;

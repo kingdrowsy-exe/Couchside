@@ -4,7 +4,8 @@ import { ApiError, Channel, SportsGame, fetchChannels, fetchSettingsStatus } fro
 import { usePlayer } from "../player/PlayerProvider.js";
 import { useLiveGames } from "../hooks/useLiveGames.js";
 import { buildGameChannelIndex } from "../utils/gameChannels.js";
-import { epgProgress, formatClock, useNowPlaying } from "../hooks/useEpg.js";
+import { epgProgress, epgTime, formatClock, useNowPlaying } from "../hooks/useEpg.js";
+import GuideGrid from "./live/GuideGrid.js";
 import { useInView } from "../hooks/useInView.js";
 import { sortAlpha } from "../utils/alpha.js";
 import { groupCategories } from "../utils/categoryGroups.js";
@@ -657,11 +658,17 @@ export default function Live() {
           ) : results.length === 0 ? (
             <div className="status">No channels match.</div>
           ) : view === "guide" ? (
-            <div className="guide">
-              {results.slice(0, limit).map((c) => (
-                <ChannelCard key={c.id} channel={c} variant="row" active={playing?.id === c.id} onPlay={play} />
-              ))}
-            </div>
+            <GuideGrid
+              channels={results.slice(0, Math.min(limit, 24))}
+              onPlay={play}
+              onCatchup={(channel, listing) =>
+                player.play(channel, {
+                  start: epgTime(listing.start),
+                  end: epgTime(listing.end),
+                  title: listing.title,
+                })
+              }
+            />
           ) : (
             <div className="live__grid">{results.slice(0, limit).map(card)}</div>
           )}

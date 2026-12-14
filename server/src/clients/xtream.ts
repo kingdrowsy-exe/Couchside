@@ -10,6 +10,8 @@ export interface XtreamLiveStream {
   name: string;
   stream_icon?: string;
   category_id: string;
+  tv_archive?: number | string;
+  tv_archive_duration?: number | string;
 }
 
 export interface XtreamEpgEntry {
@@ -21,10 +23,12 @@ export interface XtreamEpgEntry {
 }
 
 interface RawEpgEntry {
-  id: string;
+  id: string | number;
   title: string;
   start: string;
   end: string;
+  start_timestamp?: string | number;
+  stop_timestamp?: string | number;
   description?: string;
 }
 
@@ -72,18 +76,44 @@ function decodeBase64Maybe(value: string): string {
   }
 }
 
-export async function getShortEpg(streamId: number): Promise<XtreamEpgEntry[]> {
-  const data = await xtreamFetch<{ epg_listings?: RawEpgEntry[] }>("get_short_epg", {
-    stream_id: String(streamId),
-  });
-  const listings = data.epg_listings ?? [];
+function mapEpg(listings: RawEpgEntry[]): XtreamEpgEntry[] {
   return listings.map((entry) => ({
-    id: entry.id,
+    id: String(entry.id),
     title: decodeBase64Maybe(entry.title),
-    start: entry.start,
-    end: entry.end,
+    start: entry.start_timestamp ? String(entry.start_timestamp) : entry.start,
+    end: entry.stop_timestamp ? String(entry.stop_timestamp) : entry.end,
     description: entry.description ? decodeBase64Maybe(entry.description) : undefined,
   }));
+}
+
+export async function getShortEpg(streamId: number, limit = 8): Promise<XtreamEpgEntry[]> {
+  const data = await xtreamFetch<{ epg_listings?: RawEpgEntry[] }>("get_short_epg", {
+    stream_id: String(streamId),
+    limit: String(limit),
+  });
+  return mapEpg(data.epg_listings ?? []);
+}
+
+/** A wider listing for the guide. Falls back to the short list when the panel has no table. */
+export async function getGuideEpg(streamId: number): Promise<XtreamEpgEntry[]> {
+  try {
+    const data = await xtreamFetch<{ epg_listings?: RawEpgEntry[] }>("get_simple_data_table", {
+      stream_id: String(streamId),
+    });
+    if (data.epg_listings?.length) return mapEpg(data.epg_listings);
+  } catch {
+    // The short list still has now and the next few programs.
+  }
+  return getShortEpg(streamId, 24);
+}
+
+export function timeshiftStreamUrl(streamId: number, startMs: number, endMs: number): string {
+  const xtream = requireXtream();
+  const minutes = Math.max(1, Math.round((endMs - startMs) / 60_000));
+  const d = new Date(startMs);
+  const p = (n: number) => String(n).padStart(2, "0");
+  const stamp = `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}:${p(d.getUTCHours())}-${p(d.getUTCMinutes())}`;
+  return `${xtream.baseUrl}/timeshift/${xtream.username}/${xtream.password}/${minutes}/${stamp}/${streamId}.m3u8`;
 }
 
 export function liveStreamUrl(streamId: number, extension = "m3u8"): string {

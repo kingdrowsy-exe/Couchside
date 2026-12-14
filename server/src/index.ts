@@ -16,6 +16,8 @@ import { popularRoutes } from "./routes/popular.js";
 import { detailsRoutes } from "./routes/details.js";
 import { traktRoutes } from "./routes/trakt.js";
 import { sportsRoutes } from "./routes/sports.js";
+import { guideRoutes } from "./routes/guide.js";
+import { startGuideRunner } from "./guideStore.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -85,6 +87,7 @@ export async function createApp() {
   await app.register(detailsRoutes);
   await app.register(traktRoutes);
   await app.register(sportsRoutes);
+  await app.register(guideRoutes);
 
   const webDist = path.join(__dirname, "../../web/dist");
   const indexHtml = path.join(webDist, "index.html");
@@ -115,6 +118,7 @@ export async function createApp() {
 
 export async function startServer() {
   const app = await createApp();
+  startGuideRunner();
   await app.listen({ port: config.port, host: "127.0.0.1" });
   return app;
 }
