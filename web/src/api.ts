@@ -17,6 +17,9 @@ export interface Channel {
   name: string;
   icon?: string;
   category: string;
+  /** Provider keeps a catch-up archive for this channel. */
+  archive?: boolean;
+  archiveDays?: number;
 }
 
 export interface EpgListing {
@@ -113,10 +116,50 @@ export function fetchChannels(): Promise<{ categories: string[]; channels: Chann
   return getJson("/api/live/channels");
 }
 
-export function fetchEpg(streamId: number): Promise<{ listings: EpgListing[] }> {
+export function fetchEpg(streamId: number, scope: "short" | "guide" = "short"): Promise<{ listings: EpgListing[] }> {
   const url = new URL("/api/live/epg", window.location.origin);
   url.searchParams.set("streamId", String(streamId));
+  if (scope === "guide") url.searchParams.set("scope", "guide");
   return getJson(url.toString());
+}
+
+export interface GuideReminder {
+  id: string;
+  channelId: number;
+  channelName: string;
+  title: string;
+  start: number;
+  end: number;
+}
+
+export interface GuideRecording {
+  id: string;
+  channelId: number;
+  title: string;
+  start: number;
+  end: number;
+  series: boolean;
+  status: "scheduled" | "recording" | "done" | "failed";
+  file?: string;
+  error?: string;
+}
+
+export function fetchGuide(): Promise<{ reminders: GuideReminder[]; recordings: GuideRecording[] }> {
+  return getJson("/api/live/guide");
+}
+
+export function createReminder(body: Omit<GuideReminder, "id">): Promise<GuideReminder> {
+  return postJson("/api/live/reminders", body);
+}
+
+export function createRecording(body: {
+  channelId: number;
+  title: string;
+  start: number;
+  end: number;
+  series: boolean;
+}): Promise<{ recordings: GuideRecording[] }> {
+  return postJson("/api/live/recordings", body);
 }
 
 export function streamUrlFor(source: Source | "live", id: string | number): string {

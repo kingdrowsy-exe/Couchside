@@ -10,6 +10,10 @@ interface MediaPlayerProps {
   isHls?: boolean;
   title?: string;
   subtitle?: string;
+  /** What's on now, shown along the bottom of a live picture. */
+  nowLine?: string;
+  /** The following program. */
+  nextLine?: string;
   live?: boolean;
   /** Known runtime in seconds; some sources report a duration that only reflects what has downloaded so far. */
   durationHint?: number;
@@ -47,6 +51,8 @@ export default function MediaPlayer({
   isHls = false,
   title,
   subtitle,
+  nowLine,
+  nextLine,
   live = false,
   durationHint,
   emptyMessage = "Pick something to watch",
@@ -327,6 +333,12 @@ export default function MediaPlayer({
                 <div className="mp__buffered" style={{ width: `${loaded * 100}%` }} />
                 <div className="mp__played" style={{ width: `${played * 100}%` }} />
                 <div className="mp__knob" style={{ left: `${played * 100}%` }} />
+              </div>
+            )}
+            {(nowLine || nextLine) && (
+              <div className="mp__guide">
+                {nowLine && <span>{nowLine}</span>}
+                {nextLine && <span className="muted">{nextLine}</span>}
               </div>
             )}
             <div className="mp__controls">

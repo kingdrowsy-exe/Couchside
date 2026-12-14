@@ -37,6 +37,7 @@ export function useHlsVideo(
     let hls: Hls | null = null;
     let recovery = initialLiveRecovery();
     let recoveryAttempted = false;
+    let pictureStarted = false;
     let networkTimer: number | undefined;
     let waitingTimer: number | undefined;
 
@@ -50,7 +51,9 @@ export function useHlsVideo(
     };
     const armWaiting = () => {
       clearWaiting();
-      if (!live || !hls) return;
+      // The first `waiting` is just the picture starting. Reloading it aborts the
+      // segment that is already on the way and the spinner never clears.
+      if (!live || !hls || !pictureStarted) return;
       waitingTimer = window.setTimeout(() => {
         waitingTimer = undefined;
         if (!hls) return;
@@ -67,6 +70,7 @@ export function useHlsVideo(
     };
 
     const onPlaying = () => {
+      pictureStarted = true;
       setPlaying(true);
       clearWaiting();
       recovery = onLivePlaying(recovery);

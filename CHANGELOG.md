@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+## 2.0.2
+
+- Live TV plays near the edge instead of holding a long buffer, and HEVC is no longer re-encoded, which was what made the picture buffer when other players did not.
+- The guide is a timeline. A past program plays from catch-up when the provider keeps it. Right-click a listing to remind yourself or record it, including the rest of a series.
+- The program on now and the one after it sit on the player. A live game matched to the channel shows the score, and a card when that score changes.
+
+## 2.0.1
+
+- The live player sits under the top bar, so the picture is no longer cropped.
+- Scanlines stay on the title bars. The player and the pages under them are clear.
+
+## 2.0.0
+
+- Sports is the home screen. The window is a black CRT with ice-blue phosphor, scanlines, and a new couch lockup.
+- Scoreboards pause while the window is hidden, and Live TV only asks for games on the browse home. Repeated reads of the same scoreboard, library, or channel list are slowed locally before they reach a provider.
+
 ## 1.2
 
 - Live TV stays a few seconds behind the edge and retries a stall instead of giving up after one error.

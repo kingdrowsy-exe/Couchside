@@ -7,6 +7,7 @@ import { config } from "./config.js";
 import { NotConfiguredError } from "./settingsStore.js";
 import { UnsafeUrlError } from "./outboundUrl.js";
 import { CONTENT_SECURITY_POLICY, isLoopbackHost, redactSecrets, redactUrl } from "./requestGuards.js";
+import { READ_LIMIT, createRateLimiter, isRateLimitedRoute, rateLimitKey } from "./rateLimit.js";
 import { onDemandRoutes } from "./routes/ondemand.js";
 import { liveRoutes } from "./routes/live.js";
 import { streamRoutes } from "./routes/stream.js";
@@ -15,6 +16,8 @@ import { popularRoutes } from "./routes/popular.js";
 import { detailsRoutes } from "./routes/details.js";
 import { traktRoutes } from "./routes/trakt.js";
 import { sportsRoutes } from "./routes/sports.js";
+import { guideRoutes } from "./routes/guide.js";
+import { startGuideRunner } from "./guideStore.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -48,6 +51,8 @@ export async function createApp() {
     },
   });
 
+  const readLimiter = createRateLimiter(READ_LIMIT);
+
   app.addHook("onRequest", async (request, reply) => {
     if (!isLoopbackHost(request.headers.host)) {
       return reply.code(403).send({ error: "forbidden" });
@@ -55,6 +60,10 @@ export async function createApp() {
     reply.header("Content-Security-Policy", CONTENT_SECURITY_POLICY);
     reply.header("X-Content-Type-Options", "nosniff");
     reply.header("Referrer-Policy", "no-referrer");
+    if (request.method === "GET" && isRateLimitedRoute(request.url) && !readLimiter.allow(rateLimitKey(request.url))) {
+      reply.header("Retry-After", "1");
+      return reply.code(429).send({ error: "slow_down" });
+    }
   });
 
   app.setErrorHandler((err: Error, request, reply) => {
@@ -78,6 +87,7 @@ export async function createApp() {
   await app.register(detailsRoutes);
   await app.register(traktRoutes);
   await app.register(sportsRoutes);
+  await app.register(guideRoutes);
 
   const webDist = path.join(__dirname, "../../web/dist");
   const indexHtml = path.join(webDist, "index.html");
@@ -108,6 +118,7 @@ export async function createApp() {
 
 export async function startServer() {
   const app = await createApp();
+  startGuideRunner();
   await app.listen({ port: config.port, host: "127.0.0.1" });
   return app;
 }

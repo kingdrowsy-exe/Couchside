@@ -5,6 +5,7 @@
 }
 
 .sports__head {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -55,12 +56,41 @@
   gap: 16px;
   min-width: 0;
   padding: 16px;
+  border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: var(--surface);
 }
 
 .game.is-live {
   background: var(--raised);
+  border-color: rgba(255, 77, 58, 0.4);
+  box-shadow: inset 3px 0 0 var(--live);
+}
+
+.game--feature {
+  padding: 24px;
+  background:
+    linear-gradient(180deg, rgba(var(--glow), 0.18), transparent 46%),
+    var(--surface);
+}
+
+.game--feature .team {
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+}
+
+.game--feature .team__name {
+  font-family: var(--display);
+  font-size: 22px;
+}
+
+.game--feature .team__logo,
+.game--feature .team__logo--blank {
+  width: 48px;
+  height: 48px;
+}
+
+.game--feature .team__score {
+  font-size: 40px;
 }
 
 .game__status {
@@ -186,6 +216,14 @@
 @media (max-width: 720px) {
   .sports__grid {
     grid-template-columns: 1fr;
+  }
+
+  .game--feature .team__name {
+    font-size: 18px;
+  }
+
+  .game--feature .team__score {
+    font-size: 32px;
   }
 }
 

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Channel, LeagueId, SportsGame, fetchChannels, fetchScoreboard } from "../api.js";
+import { Channel, LeagueId, SportsGame, fetchChannels, fetchScoreboard, fetchSettingsStatus } from "../api.js";
 import GameCard from "./sports/GameCard.js";
 import Icon from "../ui/Icon.js";
 import { buildGameChannelIndex } from "../utils/gameChannels.js";
+import { createVisiblePoll } from "../utils/visiblePoll.js";
 import "./sports.css";
 
 const LEAGUES: { id: LeagueId; label: string }[] = [
@@ -64,9 +65,20 @@ export default function Sports() {
   const [channels, setChannels] = useState<Channel[]>([]);
 
   useEffect(() => {
-    fetchChannels()
-      .then((res) => setChannels(res.channels))
-      .catch(() => setChannels([]));
+    let cancelled = false;
+    fetchSettingsStatus()
+      .then((status) => {
+        if (cancelled || !status.xtream) return;
+        return fetchChannels().then((res) => {
+          if (!cancelled) setChannels(res.channels);
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setChannels([]);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -91,12 +103,14 @@ export default function Sports() {
         })
         .catch((err) => !cancelled && setError(err.message))
         .finally(() => !cancelled && setLoading(false));
-    load();
-    // Live scores: refresh quietly. The server caches for 45s so this never multiplies upstream calls.
-    const id = window.setInterval(load, REFRESH_MS);
+    const poll = createVisiblePoll(load, REFRESH_MS, () => document.visibilityState === "visible");
+    const onVisibility = () => poll.onVisibilityChange();
+    document.addEventListener("visibilitychange", onVisibility);
+    poll.start();
     return () => {
       cancelled = true;
-      window.clearInterval(id);
+      poll.stop();
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [league, date]);
 
@@ -118,8 +132,9 @@ export default function Sports() {
   return (
     <div className="page sports">
       <header className="sports__head">
+        <p className="eyebrow">Scoreboard</p>
         <h1 className="h1">Sports</h1>
-        <p className="muted">Live scores and schedules, matched to the channels on your IPTV provider.</p>
+        <p className="muted">Scores and start times, lined up with the channels you already have.</p>
       </header>
 
       <div className="sports__bar">
@@ -163,7 +178,8 @@ export default function Sports() {
         <div className="status">No games on {dayLabel(date).toLowerCase()}.</div>
       ) : (
         <div className="sports__sections">
-          <Section title="Live now" games={shown.live} channelsFor={channelsFor} />
+          {shown.live[0] && <GameCard game={shown.live[0]} channels={channelsFor(shown.live[0])} featured />}
+          <Section title="Also live" games={shown.live.slice(1)} channelsFor={channelsFor} />
           <Section title="Upcoming" games={shown.upcoming} channelsFor={channelsFor} />
           <Section title="Final" games={shown.final} channelsFor={channelsFor} />
         </div>

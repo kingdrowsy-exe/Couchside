@@ -4,7 +4,7 @@ import { Readable, pipeline } from "node:stream";
 import { resolvePlexStreamUrl } from "../clients/plex.js";
 import { invalidateSiloStreamUrl, resolveSiloStreamUrl } from "../clients/silo.js";
 import { resolveEmbyStreamUrl } from "../clients/emby.js";
-import { liveStreamUrl } from "../clients/xtream.js";
+import { liveStreamUrl, timeshiftStreamUrl } from "../clients/xtream.js";
 import { audioNeedsTranscode, channelNeedsLiveSession, createTsAudioFilter } from "../tsAudioFilter.js";
 import { ffmpegBinary, isAudioTranscodeAvailable, peekHead, transcodeAudioToAac } from "../audioTranscode.js";
 import { cachedChunk, dedupeLivePlaylist } from "../liveDedupe.js";
@@ -352,6 +352,22 @@ export async function streamRoutes(app: FastifyInstance) {
     const controller = abortWhenClientLeaves(reply);
     try {
       return await proxyHlsResource(u, reply, request.headers.range as string | undefined, controller.signal);
+    } catch (err) {
+      return settleOutbound(err, controller.signal, reply);
+    }
+  });
+
+  app.get("/api/stream/live/:id/catchup", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { start, end } = request.query as { start?: string; end?: string };
+    const startMs = Number(start);
+    const endMs = Number(end);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+      return reply.code(400).send({ error: "start and end are required" });
+    }
+    const controller = abortWhenClientLeaves(reply);
+    try {
+      return await proxyHlsResource(timeshiftStreamUrl(Number(id), startMs, endMs), reply, undefined, controller.signal);
     } catch (err) {
       return settleOutbound(err, controller.signal, reply);
     }

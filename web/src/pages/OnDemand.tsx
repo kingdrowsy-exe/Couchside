@@ -36,8 +36,18 @@ function Spotlight({ items, onOpen }: { items: PopularItem[]; onOpen: (item: Pop
 
   useEffect(() => {
     if (items.length < 2 || paused) return;
-    const id = window.setTimeout(() => setIndex((i) => (i + 1) % items.length), SPOTLIGHT_MS);
-    return () => window.clearTimeout(id);
+    let id = 0;
+    const arm = () => {
+      window.clearTimeout(id);
+      if (document.hidden) return;
+      id = window.setTimeout(() => setIndex((i) => (i + 1) % items.length), SPOTLIGHT_MS);
+    };
+    arm();
+    document.addEventListener("visibilitychange", arm);
+    return () => {
+      window.clearTimeout(id);
+      document.removeEventListener("visibilitychange", arm);
+    };
   }, [index, items.length, paused]);
 
   const item = items[index];

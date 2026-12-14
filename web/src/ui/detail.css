@@ -46,7 +46,7 @@
   position: absolute;
   inset: auto 0 0 0;
   height: 60%;
-  background: linear-gradient(to bottom, transparent, #000);
+  background: linear-gradient(to bottom, transparent, var(--ink));
 }
 
 .detail__back {

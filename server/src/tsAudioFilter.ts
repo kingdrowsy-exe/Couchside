@@ -147,11 +147,14 @@ export function audioNeedsTranscode(head: Buffer): boolean {
   return entries.some(isUnplayableAudio) && !entries.some(isAac);
 }
 
-/** HEVC in the PMT, or audio the browser cannot decode and cannot fall back from. */
+/**
+ * A live session only exists to replace audio the browser cannot decode.
+ * HEVC is left as-is: re-encoding it in software falls behind the live edge and
+ * the picture buffers, while the same stream plays in other apps.
+ */
 export function channelNeedsLiveSession(head: Buffer): boolean {
   const entries = programEntries(head);
   if (!entries) return false;
-  if (entries.some((entry) => entry.streamType === STREAM_HEVC)) return true;
   return entries.some(isUnplayableAudio) && !entries.some(isAac);
 }
 

@@ -1,20 +1,31 @@
 import { ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Channel, streamUrlFor } from "../api.js";
+import { Channel, EpgListing, fetchEpg, streamUrlFor } from "../api.js";
 import MediaPlayer from "../ui/MediaPlayer.js";
+import { epgTime } from "../hooks/useEpg.js";
 import { setMeasured } from "../utils/measuredQuality.js";
+import GuideAlerts from "./GuideAlerts.js";
+import { nowAndNext } from "./programs.js";
+import ScoreBug from "./ScoreBug.js";
 import "./player.css";
 
 // One live-TV player for the whole app. It is rendered here, above the routes, so changing page never
 // unmounts it and the stream keeps playing. On Live TV it is docked onto a placeholder in the page
 // layout; everywhere else it shrinks to a floating mini player.
 
+interface PlaybackCatchup {
+  start: number;
+  end: number;
+  title: string;
+}
+
 interface PlayerContextValue {
   channel: Channel | null;
+  catchup: PlaybackCatchup | null;
   resolution: string | null;
   theater: boolean;
   toggleTheater: () => void;
-  play: (channel: Channel) => void;
+  play: (channel: Channel, catchup?: PlaybackCatchup) => void;
   stop: () => void;
   /** Live TV hands over the element the player should sit on. */
   slotRef: (el: HTMLElement | null) => void;
@@ -47,8 +58,30 @@ function PlayerHost({ slot, value }: { slot: HTMLElement | null; value: HostValu
   const navigate = useNavigate();
   const regionRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Box | null>(null);
-  const { channel, theater, toggleTheater, stop } = value;
+  const { channel, catchup, theater, toggleTheater, stop } = value;
   const docked = !!slot;
+  const [programs, setPrograms] = useState<{ now: EpgListing | null; next: EpgListing | null }>({ now: null, next: null });
+
+  useEffect(() => {
+    if (!channel || catchup) {
+      setPrograms({ now: null, next: null });
+      return;
+    }
+    let cancelled = false;
+    const load = () => {
+      fetchEpg(channel.id)
+        .then((res) => {
+          if (!cancelled) setPrograms(nowAndNext(res.listings));
+        })
+        .catch(() => {});
+    };
+    load();
+    const timer = window.setInterval(load, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [channel, catchup]);
 
   // While docked, keep the player on the placeholder: update on scroll, resize and every frame.
   useEffect(() => {
@@ -101,13 +134,27 @@ function PlayerHost({ slot, value }: { slot: HTMLElement | null; value: HostValu
     <div className="phost" ref={regionRef}>
       <div className={`phost__box ${docked ? "is-docked" : "is-mini"}`} style={style}>
         <MediaPlayer
-          src={streamUrlFor("live", channel.id)}
+          src={
+            catchup
+              ? `/api/stream/live/${channel.id}/catchup?start=${catchup.start}&end=${catchup.end}`
+              : streamUrlFor("live", channel.id)
+          }
           isHls
-          live
+          live={!catchup}
           fill
           compact={!docked}
-          title={channel.name}
+          title={catchup?.title ?? programs.now?.title ?? channel.name}
           subtitle={channel.category}
+          nowLine={
+            programs.now
+              ? `Now · ${programs.now.title}`
+              : undefined
+          }
+          nextLine={
+            programs.next
+              ? `Next · ${programs.next.title} at ${new Date(epgTime(programs.next.start)).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+              : undefined
+          }
           theater={theater}
           onToggleTheater={docked ? toggleTheater : undefined}
           onClose={stop}
@@ -117,6 +164,7 @@ function PlayerHost({ slot, value }: { slot: HTMLElement | null; value: HostValu
             setMeasured(channel.id, label);
           }}
         />
+        {docked && !catchup && <ScoreBug channel={channel} />}
       </div>
     </div>
   );
@@ -124,31 +172,35 @@ function PlayerHost({ slot, value }: { slot: HTMLElement | null; value: HostValu
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const [channel, setChannel] = useState<Channel | null>(null);
+  const [catchup, setCatchup] = useState<PlaybackCatchup | null>(null);
   const [resolution, setResolution] = useState<string | null>(null);
   const [theater, setTheater] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
 
-  const play = useCallback((c: Channel) => {
+  const play = useCallback((c: Channel, nextCatchup?: PlaybackCatchup) => {
+    setCatchup(nextCatchup ?? null);
     setChannel((prev) => {
-      if (prev?.id !== c.id) setResolution(null);
+      if (prev?.id !== c.id || !nextCatchup) setResolution(null);
       return c;
     });
   }, []);
   const stop = useCallback(() => {
     setChannel(null);
+    setCatchup(null);
     setResolution(null);
   }, []);
   const toggleTheater = useCallback(() => setTheater((t) => !t), []);
   const slotRef = useCallback((el: HTMLElement | null) => setSlot(el), []);
 
   const value: HostValue = useMemo(
-    () => ({ channel, resolution, theater, toggleTheater, play, stop, slotRef, setResolution }),
-    [channel, resolution, theater, toggleTheater, play, stop, slotRef],
+    () => ({ channel, catchup, resolution, theater, toggleTheater, play, stop, slotRef, setResolution }),
+    [channel, catchup, resolution, theater, toggleTheater, play, stop, slotRef],
   );
 
   return (
     <PlayerContext.Provider value={value}>
       {children}
+      <GuideAlerts />
       <PlayerHost slot={slot} value={value} />
     </PlayerContext.Provider>
   );

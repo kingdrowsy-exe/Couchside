@@ -9,7 +9,7 @@ import { createLimiter } from "./concurrencyLimiter.js";
 // audio has to be converted. The video is stream-copied (never re-encoded), so this costs
 // almost no CPU - just the audio decode/encode - but it's still a real process per segment,
 // so concurrency is capped.
-const MAX_CONCURRENT_TRANSCODES = 2;
+const MAX_CONCURRENT_TRANSCODES = 4;
 const limiter = createLimiter(MAX_CONCURRENT_TRANSCODES);
 
 /** A segment that stops producing output is killed so the next one can take the slot. */
@@ -58,8 +58,8 @@ const FFMPEG_ARGS = [
   "-loglevel", "error",
   // Segments arrive as a pipe, so keep the up-front probe short - the default waits for
   // several seconds of input before emitting anything.
-  "-probesize", "2000000",
-  "-analyzeduration", "1000000",
+  "-probesize", "500000",
+  "-analyzeduration", "0",
   "-i", "pipe:0",
   "-map", "0:v:0",
   "-map", "0:a:0",

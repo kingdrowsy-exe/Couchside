@@ -87,6 +87,7 @@
 }
 
 .live__titlebar {
+  position: relative;
   display: flex;
   align-items: baseline;
   gap: 16px;
@@ -765,7 +766,7 @@
   width: calc(100% + 2 * var(--pad));
   margin: 0 calc(var(--pad) * -1);
   border-radius: 0;
-  height: max(460px, calc(100vh - 96px));
+  height: max(460px, calc(100vh - 132px));
 }
 
 .watch--theater .nowinfo {
@@ -1083,7 +1084,8 @@
   flex-direction: column;
   padding: 6px 4px;
   border-radius: 12px;
-  background: rgba(18, 18, 18, 0.92);
+  background: rgba(18, 16, 14, 0.92);
+  border: 1px solid var(--line);
 }
 
 .jump button {
@@ -1105,7 +1107,7 @@
 }
 
 .jump button:disabled {
-  color: #48484a;
+  color: var(--muted);
   cursor: default;
 }
 
@@ -1281,6 +1283,127 @@
   }
 }
 
+/* ---------- guide timeline ---------- */
+
+.timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.timeline__scale,
+.timeline__row {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.timeline__scale {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.timeline__hours {
+  display: flex;
+  justify-content: space-between;
+}
+
+.timeline__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  color: var(--text);
+}
+
+.timeline__track {
+  position: relative;
+  height: 46px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+}
+
+.timeline__now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--live);
+  z-index: 2;
+}
+
+.timeline__prog {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--text);
+  text-align: left;
+  overflow: hidden;
+}
+
+.timeline__prog span,
+.timeline__prog small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeline__prog small {
+  color: var(--muted);
+}
+
+.timeline__prog.is-live {
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.timeline__prog.is-past {
+  opacity: 0.7;
+}
+
+.timeline__menu {
+  position: fixed;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 8px;
+  border-radius: var(--r);
+  background: #000;
+  border: 1px solid var(--line);
+}
+
+.timeline__menu p {
+  margin: 0 0 8px;
+  font-weight: 700;
+}
+
+.timeline__menu button {
+  height: 32px;
+  text-align: left;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--text);
+}
+
+.timeline__menu button:hover {
+  background: var(--raised);
+}
+
+.timeline__note {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
 /* ---------- the docked player's placeholder: the app-level player sits exactly on this box ---------- */
 
 .player-slot {
@@ -1294,7 +1417,7 @@
   width: calc(100% + 2 * var(--pad));
   margin: 0 calc(var(--pad) * -1);
   aspect-ratio: auto;
-  height: max(460px, calc(100vh - 96px));
+  height: max(460px, calc(100vh - 132px));
   border-radius: 0;
 }
 

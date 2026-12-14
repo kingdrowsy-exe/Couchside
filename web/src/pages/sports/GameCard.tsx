@@ -38,10 +38,12 @@ interface GameCardProps {
   channels: Channel[];
   /** When given, the Watch button plays in place instead of linking to Live TV. */
   onWatch?: (channel: Channel) => void;
+  /** Lead card on the Sports page. */
+  featured?: boolean;
 }
 
 /** Scoreboard card: teams, score or start time, network, odds and a button to the matching channel. */
-export default function GameCard({ game, channels, onWatch }: GameCardProps) {
+export default function GameCard({ game, channels, onWatch, featured = false }: GameCardProps) {
   const navigate = useNavigate();
   const [picking, setPicking] = useState(false);
   const best = channels[0];
@@ -53,7 +55,7 @@ export default function GameCard({ game, channels, onWatch }: GameCardProps) {
     else navigate(`/live?play=${channel.id}`);
   };
   return (
-    <article className={`game ${game.state === "in" ? "is-live" : ""}`}>
+    <article className={`game ${game.state === "in" ? "is-live" : ""} ${featured ? "game--feature" : ""}`}>
       <header className="game__status">
         {game.state === "in" && <span className="tag tag--live">LIVE</span>}
         <span className={`game__detail nums ${game.state === "in" ? "is-live" : ""}`}>

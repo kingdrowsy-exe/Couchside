@@ -37,7 +37,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(to top, #000 3%, rgba(0, 0, 0, 0.55) 38%, rgba(0, 0, 0, 0) 78%),
+  background: linear-gradient(to top, var(--ink) 3%, rgba(18, 16, 14, 0.55) 38%, rgba(18, 16, 14, 0) 78%),
     linear-gradient(to right, rgba(0, 0, 0, 0.7), transparent 62%);
 }
 

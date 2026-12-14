@@ -13,7 +13,13 @@ function load(channelId: number): Promise<EpgListing | null> {
   if (existing) return existing;
   const p = limiter(() => fetchEpg(channelId))
     .then((res) => {
-      const now = res.listings[0] ?? null;
+      const nowMs = Date.now();
+      const now =
+        res.listings.find((listing) => {
+          const start = epgTime(listing.start);
+          const end = epgTime(listing.end);
+          return start <= nowMs && nowMs < end;
+        }) ?? null;
       cache.set(channelId, now);
       return now;
     })
@@ -67,4 +73,45 @@ export function useNowPlaying(channelId: number, enabled: boolean): EpgListing |
   }, [channelId, enabled]);
 
   return now;
+}
+
+const listCache = new Map<string, EpgListing[]>();
+const listInflight = new Map<string, Promise<EpgListing[]>>();
+
+/** Full listings for one channel. `guide` asks the server for the wider table. */
+export function useChannelListings(channelId: number, enabled: boolean, scope: "short" | "guide" = "short"): EpgListing[] {
+  const key = `${scope}:${channelId}`;
+  const [list, setList] = useState<EpgListing[]>(() => listCache.get(key) ?? []);
+
+  useEffect(() => {
+    if (listCache.has(key)) {
+      setList(listCache.get(key) ?? []);
+      return;
+    }
+    if (!enabled) return;
+    let cancelled = false;
+    const existing = listInflight.get(key);
+    const pending =
+      existing ??
+      limiter(() => fetchEpg(channelId, scope)).then((res) => {
+        listCache.set(key, res.listings);
+        return res.listings;
+      });
+    if (!existing) {
+      listInflight.set(
+        key,
+        pending.finally(() => listInflight.delete(key)),
+      );
+    }
+    pending
+      .then((listings) => {
+        if (!cancelled) setList(listings);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [channelId, enabled, key, scope]);
+
+  return list;
 }
