@@ -1,22 +1,23 @@
-/* Couchside design system. Black CRT, phosphor green, a red live lamp.
+/* Couchside design system. Black CRT, ice-blue phosphor, a red live lamp.
    8px grid. Radii 12 (controls, cards) and 16 (panels). System fonts only. */
 
 :root {
   color-scheme: dark;
   --ink: #000;
   --black: #000;
-  --surface: #070d09;
-  --raised: #0e1812;
-  --hover: #163022;
-  --line: rgba(61, 255, 106, 0.28);
-  --text: #e8ffe9;
-  --muted: #7f9c86;
-  --accent: #3dff6a;
-  --accent-hi: #9dffb4;
-  --accent-press: #18c94a;
-  --accent-ink: #021407;
+  --surface: #060c12;
+  --raised: #0c1620;
+  --hover: #143048;
+  --glow: 61, 170, 255;
+  --line: rgba(var(--glow), 0.32);
+  --text: #e7f4ff;
+  --muted: #7f9cb8;
+  --accent: #3db4ff;
+  --accent-hi: #9fd8ff;
+  --accent-press: #1a8ad4;
+  --accent-ink: #021018;
   --live: #ff3358;
-  --ok: #3dff6a;
+  --ok: #3db4ff;
   --warn: #ffe14a;
   --r: 12px;
   --r-lg: 16px;
@@ -42,9 +43,7 @@ body,
 
 body {
   margin: 0;
-  background:
-    radial-gradient(900px 420px at 50% -10%, rgba(61, 255, 106, 0.12), transparent 55%),
-    var(--ink);
+  background: #000;
   color: var(--text);
   font-size: 14px;
   line-height: 1.45;
@@ -115,7 +114,7 @@ p {
   text-shadow:
     -1px 0 rgba(255, 48, 80, 0.55),
     1px 0 rgba(80, 220, 255, 0.4),
-    0 0 18px rgba(61, 255, 106, 0.28);
+    0 0 18px rgba(var(--glow), 0.35);
 }
 
 .h2 {
@@ -349,6 +348,9 @@ p {
 .shell {
   display: flex;
   height: 100%;
+  background:
+    radial-gradient(900px 420px at 50% -8%, rgba(var(--glow), 0.16), transparent 55%),
+    var(--ink);
 }
 
 .rail {
@@ -406,6 +408,7 @@ p {
   object-fit: contain;
   object-position: left center;
   flex: none;
+  filter: hue-rotate(82deg) saturate(1.3);
 }
 
 .rail__link {
@@ -435,7 +438,7 @@ p {
   background: var(--raised);
   color: var(--accent);
   box-shadow: inset 3px 0 0 var(--accent);
-  text-shadow: 0 0 10px rgba(61, 255, 106, 0.45);
+  text-shadow: 0 0 10px rgba(var(--glow), 0.45);
 }
 
 .rail__spacer {
