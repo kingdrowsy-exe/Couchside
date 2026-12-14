@@ -1,27 +1,30 @@
-/* Couchside design system. True black, charcoal surfaces, one purple accent (#6A2DFB) sampled from the wordmark.
-   8px grid. Radii 12 (controls, cards) and 16 (panels). Left-aligned labels under every card. */
+/* Couchside design system. Warm ink, paper text, one brass accent.
+   8px grid. Radii 12 (controls, cards) and 16 (panels). Left-aligned labels under every card.
+   System fonts only, so the window does not wait on a font download. */
 
 :root {
   color-scheme: dark;
-  --black: #000;
-  --surface: #121212;
-  --raised: #1c1c1e;
-  --hover: #2a2a2d;
-  --text: #f5f5f7;
-  --muted: #8e8e93;
-  --accent: #6a2dfb;
-  --accent-hi: #7c46fb;
-  --accent-press: #5926d3;
-  --accent-ink: #fff;
-  --live: #ef4444;
-  --ok: #34d399;
-  --warn: #fbbf24;
+  --ink: #12100e;
+  --black: var(--ink);
+  --surface: #1c1814;
+  --raised: #28221c;
+  --hover: #352d25;
+  --line: rgba(244, 228, 196, 0.12);
+  --text: #f6f1e8;
+  --muted: #b3a594;
+  --accent: #e4a15a;
+  --accent-hi: #f0b56e;
+  --accent-press: #c4843d;
+  --accent-ink: #1a1208;
+  --live: #ff4d3a;
+  --ok: #7dcea0;
+  --warn: #e4c06a;
   --r: 12px;
   --r-lg: 16px;
-  --rail: 72px;
+  --rail: 228px;
   --pad: 40px;
-  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
-  --body: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  --display: "Iowan Old Style", Palatino, Georgia, serif;
+  --body: "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-family: var(--body);
 }
@@ -40,7 +43,9 @@ body,
 
 body {
   margin: 0;
-  background: var(--black);
+  background:
+    radial-gradient(900px 420px at 0% -10%, rgba(228, 161, 90, 0.14), transparent 55%),
+    var(--ink);
   color: var(--text);
   font-size: 14px;
   line-height: 1.45;
@@ -225,8 +230,8 @@ p {
 }
 
 .chip[aria-pressed="true"] {
-  background: var(--text);
-  color: #000;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .chip__count {
@@ -268,6 +273,7 @@ p {
 
 .surface {
   background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--r-lg);
 }
 
@@ -346,37 +352,40 @@ p {
   z-index: 60;
   flex: 0 0 var(--rail);
   width: var(--rail);
+  border-right: 1px solid var(--line);
+  background: rgba(18, 16, 14, 0.92);
 }
 
 .rail__in {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--rail);
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px 8px;
+  gap: 4px;
+  height: 100%;
+  padding: 20px 12px;
   overflow: hidden;
-  background: var(--black);
-  transition: width 0.2s ease, background 0.2s ease;
-}
-
-.rail:not(.is-folded):hover .rail__in,
-.rail:not(.is-folded):has(:focus-visible) .rail__in {
-  width: 216px;
-  background: var(--surface);
-  box-shadow: 8px 0 24px rgba(0, 0, 0, 0.6);
 }
 
 .rail__brand {
   display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 8px 20px;
+  text-decoration: none;
+}
+
+.rail__id {
+  display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
   gap: 2px;
-  height: 64px;
-  padding: 0 8px;
-  margin-bottom: 8px;
+  min-width: 0;
+}
+
+.rail__name {
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
 }
 
 .rail__version {
@@ -387,7 +396,7 @@ p {
 }
 
 .rail__brand img {
-  width: 48px;
+  width: 44px;
   height: 28px;
   object-fit: contain;
   flex: none;
@@ -396,12 +405,12 @@ p {
 .rail__link {
   display: flex;
   align-items: center;
-  gap: 16px;
-  height: 48px;
-  padding: 0 16px;
+  gap: 12px;
+  height: 44px;
+  padding: 0 12px;
   border-radius: var(--r);
   color: var(--muted);
-  font-weight: 500;
+  font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease;
@@ -409,16 +418,6 @@ p {
 
 .rail__link svg {
   flex: none;
-}
-
-.rail__link span {
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-
-.rail:not(.is-folded):hover .rail__link span,
-.rail:not(.is-folded):has(:focus-visible) .rail__link span {
-  opacity: 1;
 }
 
 .rail__link:hover {
@@ -429,10 +428,7 @@ p {
 .rail__link.is-active {
   background: var(--raised);
   color: var(--accent);
-}
-
-.rail__link.is-active span {
-  color: var(--text);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .rail__spacer {
@@ -450,6 +446,13 @@ p {
   padding: 32px var(--pad) 80px;
 }
 
+.page__head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
 @media (max-width: 960px) {
   :root {
     --pad: 16px;
@@ -457,37 +460,49 @@ p {
 }
 
 @media (max-width: 720px) {
+  :root {
+    --rail: 0px;
+  }
+
   .shell {
     flex-direction: column-reverse;
   }
 
   .rail {
-    flex: 0 0 64px;
+    flex: 0 0 72px;
     width: 100%;
-    height: 64px;
+    height: 72px;
+    border-right: 0;
+    border-top: 1px solid var(--line);
   }
 
-  .rail__in,
-  .rail:hover .rail__in,
-  .rail:focus-within .rail__in {
-    position: static;
+  .rail__in {
     width: 100%;
     height: 100%;
     flex-direction: row;
     justify-content: space-around;
-    padding: 8px;
-    background: var(--surface);
-    box-shadow: none;
+    align-items: center;
+    padding: 6px;
   }
 
   .rail__brand,
-  .rail__spacer,
-  .rail__link span {
+  .rail__spacer {
     display: none;
   }
 
   .rail__link {
-    padding: 0 16px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    height: auto;
+    padding: 4px 6px;
+    font-size: 10px;
+    line-height: 1;
+    box-shadow: none;
+  }
+
+  .rail__link.is-active {
+    box-shadow: none;
   }
 }
 

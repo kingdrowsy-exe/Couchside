@@ -77,12 +77,12 @@
 
 .row__arrow--prev {
   left: 0;
-  background: linear-gradient(to right, #000 20%, transparent);
+  background: linear-gradient(to right, var(--ink) 20%, transparent);
 }
 
 .row__arrow--next {
   right: 0;
-  background: linear-gradient(to left, #000 20%, transparent);
+  background: linear-gradient(to left, var(--ink) 20%, transparent);
 }
 
 @media (hover: none) {

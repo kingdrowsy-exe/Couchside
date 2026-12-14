@@ -7,6 +7,7 @@ import { config } from "./config.js";
 import { NotConfiguredError } from "./settingsStore.js";
 import { UnsafeUrlError } from "./outboundUrl.js";
 import { CONTENT_SECURITY_POLICY, isLoopbackHost, redactSecrets, redactUrl } from "./requestGuards.js";
+import { READ_LIMIT, createRateLimiter, isRateLimitedRoute, rateLimitKey } from "./rateLimit.js";
 import { onDemandRoutes } from "./routes/ondemand.js";
 import { liveRoutes } from "./routes/live.js";
 import { streamRoutes } from "./routes/stream.js";
@@ -48,6 +49,8 @@ export async function createApp() {
     },
   });
 
+  const readLimiter = createRateLimiter(READ_LIMIT);
+
   app.addHook("onRequest", async (request, reply) => {
     if (!isLoopbackHost(request.headers.host)) {
       return reply.code(403).send({ error: "forbidden" });
@@ -55,6 +58,10 @@ export async function createApp() {
     reply.header("Content-Security-Policy", CONTENT_SECURITY_POLICY);
     reply.header("X-Content-Type-Options", "nosniff");
     reply.header("Referrer-Policy", "no-referrer");
+    if (request.method === "GET" && isRateLimitedRoute(request.url) && !readLimiter.allow(rateLimitKey(request.url))) {
+      reply.header("Retry-After", "1");
+      return reply.code(429).send({ error: "slow_down" });
+    }
   });
 
   app.setErrorHandler((err: Error, request, reply) => {

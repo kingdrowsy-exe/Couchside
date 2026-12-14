@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ApiError, Channel, SportsGame, fetchChannels } from "../api.js";
+import { ApiError, Channel, SportsGame, fetchChannels, fetchSettingsStatus } from "../api.js";
 import { usePlayer } from "../player/PlayerProvider.js";
 import { useLiveGames } from "../hooks/useLiveGames.js";
 import { buildGameChannelIndex } from "../utils/gameChannels.js";
@@ -218,22 +218,44 @@ export default function Live() {
   const [favorites, setFavorites] = useStoredIds("umh.favorites");
   const [recent, setRecent] = useStoredIds("umh.recent");
   const [storedPins, setStoredPins] = useState<string[] | null>(readPins);
-  const liveGamesRaw = useLiveGames(true);
+  const liveGamesRaw = useLiveGames(view === "browse" && filter.kind === "all" && !query.trim());
   const topRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    fetchChannels()
-      .then((res) => {
-        const sorted = sortAlpha(res.channels, (c) => c.name);
-        channelCache = { channels: sorted, categories: res.categories };
-        setChannels(sorted);
-        setCategories(res.categories);
+    let cancelled = false;
+    fetchSettingsStatus()
+      .then((status) => {
+        if (cancelled) return;
+        if (!status.xtream) {
+          setNotConfigured(true);
+          setLoading(false);
+          return;
+        }
+        return fetchChannels()
+          .then((res) => {
+            if (cancelled) return;
+            const sorted = sortAlpha(res.channels, (c) => c.name);
+            channelCache = { channels: sorted, categories: res.categories };
+            setChannels(sorted);
+            setCategories(res.categories);
+          })
+          .catch((err) => {
+            if (cancelled) return;
+            if (err instanceof ApiError && err.status === 409) setNotConfigured(true);
+            else setError(err.message);
+          })
+          .finally(() => {
+            if (!cancelled) setLoading(false);
+          });
       })
       .catch((err) => {
-        if (err instanceof ApiError && err.status === 409) setNotConfigured(true);
-        else setError(err.message);
-      })
-      .finally(() => setLoading(false));
+        if (cancelled) return;
+        setError(err.message);
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => setLimit(PAGE_SIZE), [filter, query, view]);
@@ -425,10 +447,15 @@ export default function Live() {
   if (loading) return <div className="status">Loading channels…</div>;
   if (notConfigured) {
     return (
-      <div className="status">
-        Xtream Codes isn't connected yet.
-        <br />
-        <Link to="/settings">Connect it in Settings</Link>
+      <div className="page">
+        <header className="page__head">
+          <p className="eyebrow">Live TV</p>
+          <h1 className="h1">Channels</h1>
+          <p className="muted">Xtream Codes isn't connected yet.</p>
+        </header>
+        <Link className="btn btn--primary" to="/settings">
+          Connect in Settings
+        </Link>
       </div>
     );
   }

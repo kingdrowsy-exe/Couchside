@@ -10,6 +10,7 @@ Download [Couchside-Setup-1.0.0.exe](https://github.com/kingdrowsy-exe/Couchside
 
 ## Features
 
+- Sports scores and schedules as the home screen, matched to IPTV channels
 - Live TV from an Xtream Codes provider
 - On Demand from Plex, Silo, and Emby (MediaHub)
 - Search across those libraries

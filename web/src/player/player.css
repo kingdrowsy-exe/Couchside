@@ -37,7 +37,7 @@
 @media (max-width: 720px) {
   .phost {
     left: 0;
-    bottom: 64px;
+    bottom: 72px;
   }
 
   .phost__box.is-mini {
