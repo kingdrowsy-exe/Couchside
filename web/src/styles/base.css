@@ -457,6 +457,7 @@ p {
 }
 
 .page__head {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -516,18 +517,23 @@ p {
   }
 }
 
-.shell::after {
+/* Scanlines stay on the title chrome. The player and the pages underneath stay clear. */
+.rail::after,
+.page__head::after,
+.sports__head::after,
+.st__head::after,
+.live__titlebar::after {
   content: "";
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: 70;
+  z-index: 5;
   pointer-events: none;
   background: repeating-linear-gradient(
     to bottom,
     rgba(0, 0, 0, 0.28) 0 1px,
     transparent 1px 3px
   );
-  opacity: 0.45;
+  opacity: 0.55;
 }
 
 @media (min-width: 721px) {
@@ -564,12 +570,6 @@ p {
 
   .shell--top .rail__link.is-active {
     box-shadow: inset 0 -3px 0 var(--accent);
-  }
-
-  .shell--top .phost {
-    top: 84px;
-    left: 0;
-    bottom: 0;
   }
 }
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 2.0.1
+
+- The live player sits under the top bar, so the picture is no longer cropped.
+- Scanlines stay on the title bars. The player and the pages under them are clear.
+
 ## 2.0.0
 
 - Sports is the home screen. The window is a black CRT with ice-blue phosphor, scanlines, and a new couch lockup.

@@ -87,6 +87,7 @@
 }
 
 .live__titlebar {
+  position: relative;
   display: flex;
   align-items: baseline;
   gap: 16px;
@@ -765,7 +766,7 @@
   width: calc(100% + 2 * var(--pad));
   margin: 0 calc(var(--pad) * -1);
   border-radius: 0;
-  height: max(460px, calc(100vh - 96px));
+  height: max(460px, calc(100vh - 132px));
 }
 
 .watch--theater .nowinfo {
@@ -1295,7 +1296,7 @@
   width: calc(100% + 2 * var(--pad));
   margin: 0 calc(var(--pad) * -1);
   aspect-ratio: auto;
-  height: max(460px, calc(100vh - 96px));
+  height: max(460px, calc(100vh - 132px));
   border-radius: 0;
 }
 

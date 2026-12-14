@@ -1,10 +1,11 @@
-/* The player host covers the content area (not the rail) and lets clicks through everywhere except the player. */
+/* The player sits above the pages, under the top bar. It is not inside the shell,
+   so it cannot inherit the bar's size. Clicks pass through except on the player. */
 .phost {
   position: fixed;
-  top: 0;
+  top: 84px;
   right: 0;
   bottom: 0;
-  left: var(--rail);
+  left: 0;
   z-index: 30;
   pointer-events: none;
   overflow: hidden;
@@ -36,6 +37,7 @@
 
 @media (max-width: 720px) {
   .phost {
+    top: 0;
     left: 0;
     bottom: 72px;
   }
