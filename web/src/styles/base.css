@@ -1,29 +1,28 @@
-/* Couchside design system. Warm ink, paper text, one brass accent.
-   8px grid. Radii 12 (controls, cards) and 16 (panels). Left-aligned labels under every card.
-   System fonts only, so the window does not wait on a font download. */
+/* Couchside design system. Black CRT, phosphor green, a red live lamp.
+   8px grid. Radii 12 (controls, cards) and 16 (panels). System fonts only. */
 
 :root {
   color-scheme: dark;
-  --ink: #12100e;
-  --black: var(--ink);
-  --surface: #1c1814;
-  --raised: #28221c;
-  --hover: #352d25;
-  --line: rgba(244, 228, 196, 0.12);
-  --text: #f6f1e8;
-  --muted: #b3a594;
-  --accent: #e4a15a;
-  --accent-hi: #f0b56e;
-  --accent-press: #c4843d;
-  --accent-ink: #1a1208;
-  --live: #ff4d3a;
-  --ok: #7dcea0;
-  --warn: #e4c06a;
+  --ink: #000;
+  --black: #000;
+  --surface: #070d09;
+  --raised: #0e1812;
+  --hover: #163022;
+  --line: rgba(61, 255, 106, 0.28);
+  --text: #e8ffe9;
+  --muted: #7f9c86;
+  --accent: #3dff6a;
+  --accent-hi: #9dffb4;
+  --accent-press: #18c94a;
+  --accent-ink: #021407;
+  --live: #ff3358;
+  --ok: #3dff6a;
+  --warn: #ffe14a;
   --r: 12px;
   --r-lg: 16px;
-  --rail: 228px;
+  --rail: 240px;
   --pad: 40px;
-  --display: "Iowan Old Style", Palatino, Georgia, serif;
+  --display: Impact, "Arial Narrow", "Segoe UI", sans-serif;
   --body: "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-family: var(--body);
@@ -44,7 +43,7 @@ body,
 body {
   margin: 0;
   background:
-    radial-gradient(900px 420px at 0% -10%, rgba(228, 161, 90, 0.14), transparent 55%),
+    radial-gradient(900px 420px at 50% -10%, rgba(61, 255, 106, 0.12), transparent 55%),
     var(--ink);
   color: var(--text);
   font-size: 14px;
@@ -104,7 +103,8 @@ p {
 .h2,
 .h3 {
   font-family: var(--display);
-  letter-spacing: -0.035em;
+  font-style: italic;
+  letter-spacing: 0.02em;
   line-height: 1.05;
   text-wrap: balance;
 }
@@ -112,6 +112,10 @@ p {
 .h1 {
   font-size: clamp(32px, 4.4vw, 56px);
   font-weight: 800;
+  text-shadow:
+    -1px 0 rgba(255, 48, 80, 0.55),
+    1px 0 rgba(80, 220, 255, 0.4),
+    0 0 18px rgba(61, 255, 106, 0.28);
 }
 
 .h2 {
@@ -353,7 +357,7 @@ p {
   flex: 0 0 var(--rail);
   width: var(--rail);
   border-right: 1px solid var(--line);
-  background: rgba(18, 16, 14, 0.92);
+  background: #000;
 }
 
 .rail__in {
@@ -367,9 +371,10 @@ p {
 
 .rail__brand {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 4px 8px 20px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0 4px 16px;
   text-decoration: none;
 }
 
@@ -396,9 +401,10 @@ p {
 }
 
 .rail__brand img {
-  width: 44px;
-  height: 28px;
+  width: 204px;
+  height: 92px;
   object-fit: contain;
+  object-position: left center;
   flex: none;
 }
 
@@ -429,6 +435,7 @@ p {
   background: var(--raised);
   color: var(--accent);
   box-shadow: inset 3px 0 0 var(--accent);
+  text-shadow: 0 0 10px rgba(61, 255, 106, 0.45);
 }
 
 .rail__spacer {
@@ -503,6 +510,63 @@ p {
 
   .rail__link.is-active {
     box-shadow: none;
+  }
+}
+
+.shell::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.28) 0 1px,
+    transparent 1px 3px
+  );
+  opacity: 0.45;
+}
+
+@media (min-width: 721px) {
+  .shell--top {
+    flex-direction: column;
+    --rail: 0px;
+  }
+
+  .shell--top .rail {
+    flex: 0 0 84px;
+    width: 100%;
+    height: 84px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .shell--top .rail__in {
+    flex-direction: row;
+    align-items: center;
+    padding: 0 24px;
+    gap: 8px;
+  }
+
+  .shell--top .rail__brand {
+    flex-direction: row;
+    align-items: center;
+    padding: 0 16px 0 0;
+  }
+
+  .shell--top .rail__brand img {
+    width: 180px;
+    height: 72px;
+  }
+
+  .shell--top .rail__link.is-active {
+    box-shadow: inset 0 -3px 0 var(--accent);
+  }
+
+  .shell--top .phost {
+    top: 84px;
+    left: 0;
+    bottom: 0;
   }
 }
 

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Sports is the home screen. The window uses a warm night-game layout with a brass accent, and the navigation labels stay visible.
+- Sports is the home screen. The window is a black CRT with phosphor green, scanlines, and a new couch lockup.
 - Scoreboards pause while the window is hidden, and Live TV only asks for games on the browse home. Repeated reads of the same scoreboard, library, or channel list are slowed locally before they reach a provider.
 
 ## 1.2

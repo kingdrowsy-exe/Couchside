@@ -69,7 +69,7 @@
 .game--feature {
   padding: 24px;
   background:
-    linear-gradient(180deg, rgba(228, 161, 90, 0.16), transparent 46%),
+    linear-gradient(180deg, rgba(61, 255, 106, 0.16), transparent 46%),
     var(--surface);
 }
 

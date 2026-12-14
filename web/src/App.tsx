@@ -38,15 +38,12 @@ export default function App() {
 
   return (
     <PlayerProvider>
-    <div className="shell">
+    <div className="shell shell--top">
       <nav className="rail" aria-label="Primary">
         <div className="rail__in">
           <NavLink to="/sports" className="rail__brand" aria-label="Couchside">
-            <img src="/logo.svg" alt="" />
-            <span className="rail__id">
-              <span className="rail__name">Couchside</span>
-              <span className="rail__version">v{appVersion}</span>
-            </span>
+            <img src="/logo-lockup.jpg" alt="" />
+            <span className="rail__version">v{appVersion}</span>
           </NavLink>
           {NAV.map((item) => (
             <RailLink key={item.to} {...item} />
